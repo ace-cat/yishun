@@ -2,6 +2,12 @@
 
 > 一个把五套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 33 KB，手写打包、零 Gradle。**
 
+[![Release](https://img.shields.io/github/v/release/ace-cat/yishun?color=e20612)](https://github.com/ace-cat/yishun/releases/latest)
+[![License](https://img.shields.io/github/license/ace-cat/yishun)](LICENSE)
+[![APK Size](https://img.shields.io/badge/APK-33%20KB-e20612)](https://github.com/ace-cat/yishun/releases/latest)
+
+**[⬇ 下载 APK](https://github.com/ace-cat/yishun/releases/latest)** · 或直接用浏览器打开 `index.html`
+
 ![五档风格对比](docs/looks.jpg)
 
 <sub>同一场景，从左到右：传奇 CCD · 当代经典 · 黑白胶片 · 哈苏色彩 · 蔡司德味</sub>
@@ -45,6 +51,10 @@
 
 ### 安卓版
 
+**[下载最新 APK](https://github.com/ace-cat/yishun/releases/latest)** → 传到手机点击安装（`minSdk 24`）。
+
+或自行构建：
+
 ```bash
 # 需要 JDK 17 + Android SDK（build-tools 35 / platform 35）
 export ANDROID_TOOLCHAIN=/path/to/your/sdk
@@ -54,6 +64,8 @@ cd android
 
 脚本会自动定位工具链、从 `AndroidManifest.xml` 读取版本号、把根目录的 `index.html` 同步进 `assets/`。
 **首次构建会自动生成调试签名** `keystore.jks`（已在 `.gitignore` 中排除）。
+
+> ⚠️ 自签名的 APK 每次换签名就无法覆盖安装，升级前请先卸载旧版。
 
 `minSdk 24` / `targetSdk 34`。
 
