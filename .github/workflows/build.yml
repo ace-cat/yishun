@@ -1,0 +1,86 @@
+name: build
+
+# 每次改动源码就构建一次，确认「手写打包链路」在任何机器上都还能跑通。
+# 产物只作为 artifact 留存，不发 Release。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 准备 Android SDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK"
+          SM=$(find "$SDK" -name sdkmanager -type f | head -1)
+          echo "sdkmanager=$SM"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          # build-tools 提供 aapt2/zipalign/d8/apksigner，platform 提供 android.jar
+          "$SM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: 组装工具链目录
+        run: |
+          set -euo pipefail
+          # build.sh 用 find 按文件名定位工具；这里造一个只有目标文件的干净目录，
+          # 避免 Runner 上多版本 build-tools 被 find | head -1 随机命中。
+          BT="$SDK_ROOT/build-tools/34.0.0"
+          TC="$RUNNER_TEMP/toolchain"
+          mkdir -p "$TC"
+          ln -sf "$BT/aapt2"                       "$TC/aapt2"
+          ln -sf "$BT/zipalign"                    "$TC/zipalign"
+          ln -sf "$BT/lib/d8.jar"                  "$TC/d8.jar"
+          ln -sf "$BT/lib/apksigner.jar"           "$TC/apksigner.jar"
+          ln -sf "$SDK_ROOT/platforms/android-34/android.jar" "$TC/android.jar"
+          ln -sf "$JAVA_HOME/bin/java"             "$TC/java"
+          ln -sf "$JAVA_HOME/bin/javac"            "$TC/javac"
+          ln -sf "$JAVA_HOME/bin/keytool"          "$TC/keytool"
+          ls -l "$TC"
+          echo "ANDROID_TOOLCHAIN=$TC" >> "$GITHUB_ENV"
+
+      - name: 构建 APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KS_B64" ]; then
+            export YISHUN_KS_B64="$KS_B64"
+            export YISHUN_KS_PASS="$KS_PASS"
+            export YISHUN_KS_ALIAS="${KS_ALIAS:-yishun}"
+            echo "使用 Secrets 中的正式签名密钥"
+          else
+            echo "::warning::未配置签名 Secrets，本次使用临时调试签名（无法覆盖安装正式版）"
+          fi
+          cd android && bash build.sh
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: yishun-apk
+          path: android/build/yishun.apk
+          if-no-files-found: error
+          retention-days: 30

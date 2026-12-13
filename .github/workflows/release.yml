@@ -1,0 +1,90 @@
+name: release
+
+# 推一个 v* tag（或在 Actions 页面手动填 tag）就自动构建并把 APK 挂到该 Release。
+# 签名走 Secrets，保证 CI 产出的 APK 与本地签名的能互相覆盖安装。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要构建并发布的已有 tag（如 v2.5）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 1
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 准备 Android SDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SM=$(find "$SDK" -name sdkmanager -type f | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: 组装工具链目录
+        run: |
+          set -euo pipefail
+          BT="$SDK_ROOT/build-tools/34.0.0"
+          TC="$RUNNER_TEMP/toolchain"
+          mkdir -p "$TC"
+          ln -sf "$BT/aapt2"                       "$TC/aapt2"
+          ln -sf "$BT/zipalign"                    "$TC/zipalign"
+          ln -sf "$BT/lib/d8.jar"                  "$TC/d8.jar"
+          ln -sf "$BT/lib/apksigner.jar"           "$TC/apksigner.jar"
+          ln -sf "$SDK_ROOT/platforms/android-34/android.jar" "$TC/android.jar"
+          ln -sf "$JAVA_HOME/bin/java"             "$TC/java"
+          ln -sf "$JAVA_HOME/bin/javac"            "$TC/javac"
+          ln -sf "$JAVA_HOME/bin/keytool"          "$TC/keytool"
+          echo "ANDROID_TOOLCHAIN=$TC" >> "$GITHUB_ENV"
+
+      - name: 构建 APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KS_B64" ]; then
+            export YISHUN_KS_B64="$KS_B64"
+            export YISHUN_KS_PASS="$KS_PASS"
+            export YISHUN_KS_ALIAS="${KS_ALIAS:-yishun}"
+            echo "使用 Secrets 中的正式签名密钥"
+          else
+            echo "::error::缺少 ANDROID_KEYSTORE_B64，拒绝用临时签名发布正式包"
+            exit 1
+          fi
+          cd android && bash build.sh
+
+      - name: 发布到 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VN=$(grep -oE 'android:versionName="[^"]+"' android/AndroidManifest.xml | sed 's/.*="//; s/"$//')
+          ASSET="Yishun-${VN}.apk"
+          cp android/build/yishun.apk "$ASSET"
+          echo "tag=$TAG  asset=$ASSET  $(stat -c%s "$ASSET") B"
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" "$ASSET" --clobber
+          echo "已上传: https://github.com/${{ github.repository }}/releases/tag/$TAG"
