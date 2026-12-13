@@ -1,12 +1,13 @@
 # 一瞬 · Yishun
 
-> 一个把七套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 33 KB，手写打包、零 Gradle。**
+> 一个把七套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 37 KB，手写打包、零 Gradle。**
 
-> **English** — A lightweight camera that bakes seven film looks into a WebView. `index.html` is a dependency-free single file; the Android build is a 33 KB WebView shell packaged by hand with `aapt2/javac/d8/apksigner` (no Gradle, no Android Studio). Full-res stills via `ImageCapture.takePhoto()` — 13.5 MP measured. **[Download APK](https://github.com/ace-cat/yishun/releases/latest)** · [中文说明](#这是什么)
+> **English** — A lightweight camera that bakes seven film looks into a WebView. `index.html` is a dependency-free single file; the Android build is a 37 KB WebView shell packaged by hand with `aapt2/javac/d8/apksigner` (no Gradle, no Android Studio). Full-res stills via `ImageCapture.takePhoto()` — 13.5 MP measured. **[Download APK](https://github.com/ace-cat/yishun/releases/latest)** · [中文说明](#这是什么)
 
 [![Release](https://img.shields.io/github/v/release/ace-cat/yishun?color=e20612)](https://github.com/ace-cat/yishun/releases/latest)
+[![build](https://github.com/ace-cat/yishun/actions/workflows/build.yml/badge.svg)](https://github.com/ace-cat/yishun/actions/workflows/build.yml)
 [![License](https://img.shields.io/github/license/ace-cat/yishun)](LICENSE)
-[![APK Size](https://img.shields.io/badge/APK-33%20KB-e20612)](https://github.com/ace-cat/yishun/releases/latest)
+[![APK Size](https://img.shields.io/badge/APK-37%20KB-e20612)](https://github.com/ace-cat/yishun/releases/latest)
 
 **[⬇ 下载 APK](https://github.com/ace-cat/yishun/releases/latest)** · 或直接用浏览器打开 `index.html`
 
@@ -21,7 +22,7 @@
 一个轻量的相机 App。核心只有两件事：**取景时实时套色彩风格，按快门时输出全分辨率照片。**
 
 - **网页版**：`index.html` 单文件，不依赖任何框架和 CDN，浏览器直接打开就能用。
-- **安卓版**：一个 WebView 壳 + 同一份 HTML，约 33 KB。用 `aapt2 / javac / d8 / apksigner` 手写脚本打包，不需要 Android Studio。
+- **安卓版**：一个 WebView 壳 + 同一份 HTML，约 37 KB。用 `aapt2 / javac / d8 / apksigner` 手写脚本打包，不需要 Android Studio。
 
 出片上限取决于设备：实测 POCO F2 Pro（IMX686）可出 **2940×4600 = 13.5 MP**。
 
@@ -70,6 +71,22 @@ cd android
 **首次构建会自动生成调试签名** `keystore.jks`（已在 `.gitignore` 中排除）。
 
 > ⚠️ 自签名的 APK 每次换签名就无法覆盖安装，升级前请先卸载旧版。
+
+`build.sh` 同时支持 Windows（Git Bash）与 Linux/macOS：路径转换会判断有没有 `cygpath`，工具查找先试 `*.exe` 再试无后缀。
+
+### 自动构建
+
+仓库带两条 GitHub Actions：
+
+| workflow | 触发 | 做了什么 |
+|---|---|---|
+| `build.yml` | push 到 `main` / PR | 构建 APK 并留成 artifact（30 天），确认打包链路没坏 |
+| `release.yml` | 推 `v*` tag 或手动填 tag | 构建并把 `Yishun-<versionName>.apk` 传到该 Release |
+
+CI 的签名密钥从 Secrets 读（`ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASS` / `ANDROID_KEY_ALIAS`）。
+没配 Secret 时 `build.yml` 会退化成临时调试签名（跨构建无法覆盖安装），而 `release.yml` **直接失败**——不会拿临时签名发正式包。
+
+Runner 上不用 `find` 去 SDK 里瞎撞：workflow 会把 `aapt2 / zipalign / d8.jar / apksigner.jar / android.jar / java / javac / keytool` 软链进一个干净目录，让 `build.sh` 的按名查找必然命中唯一文件。
 
 `minSdk 24` / `targetSdk 34`。
 
@@ -150,8 +167,12 @@ width: { ideal: 1920 }, height: { ideal: 1440 }
 ```
 .
 ├─ index.html                    网页版（单文件，也是安卓版的源）
+├─ .github/
+│  ├─ workflows/build.yml        push 即构建，产物留 artifact
+│  ├─ workflows/release.yml      推 v* tag 自动构建并发布 Release
+│  └─ ISSUE_TEMPLATE/            问题表单 / 功能建议表单
 ├─ android/
-│  ├─ build.sh                   手写打包脚本（无 Gradle）
+│  ├─ build.sh                   手写打包脚本（无 Gradle，兼容 Windows 与 Linux）
 │  ├─ AndroidManifest.xml
 │  ├─ assets/index.html          构建时从根目录同步
 │  ├─ assets/probe.html          摄像头能力探测页（查真实可用分辨率）

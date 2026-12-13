@@ -36,17 +36,38 @@ if [ -f "$HERE/../index.html" ]; then
   echo "== 已同步 ../index.html -> assets/index.html =="
 fi
 
-W() { cygpath -m "$1"; }   # git-bash 路径 -> Windows 友好的 C:/...
+# 路径转换：Git Bash 下 cygpath 把 /c/... 转成 C:/...（java 只认后者）；
+# Linux/macOS 无 cygpath，原样返回。
+W() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
 
 echo "== 定位工具链 =="
-AAPT2=$(find "$TC" -name 'aapt2.exe' | head -1)
-ZIPALIGN=$(find "$TC" -name 'zipalign.exe' | head -1)
-ANDROID_JAR=$(find "$TC" -name 'android.jar' | head -1)
-D8_JAR=$(find "$TC" -name 'd8.jar' | head -1)
-SIGNER_JAR=$(find "$TC" -name 'apksigner.jar' | head -1)
-JAVA=$(find "$TC" -name 'java.exe' -path '*bin*' | head -1)
-JAVAC=$(find "$TC" -name 'javac.exe' | head -1)
-KEYTOOL=$(find "$TC" -name 'keytool.exe' | head -1)
+# 兼容两种布局：Windows 的 *.exe 与 Linux 的无后缀可执行文件。
+# 命中顺序：先 .exe（Windows / git-bash 交叉工具链），再同名无后缀（Linux SDK）。
+pick() {
+  local n="$1" hit
+  hit=$(find "$TC" -name "$n.exe" 2>/dev/null | head -1)
+  [ -n "$hit" ] || hit=$(find "$TC" -name "$n" 2>/dev/null | head -1)
+  printf '%s' "$hit"
+}
+
+# python 解释器：Linux 某些镜像只有 python3
+PY=$(command -v python3 || command -v python || true)
+[ -n "$PY" ] || { echo "缺失工具: python3"; exit 1; }
+
+AAPT2=$(pick aapt2)
+ZIPALIGN=$(pick zipalign)
+ANDROID_JAR=$(pick android.jar)
+D8_JAR=$(pick d8.jar)
+SIGNER_JAR=$(pick apksigner.jar)
+JAVA=$(pick java)
+JAVAC=$(pick javac)
+KEYTOOL=$(pick keytool)
 
 for v in AAPT2 ZIPALIGN ANDROID_JAR D8_JAR SIGNER_JAR JAVA JAVAC KEYTOOL; do
   eval "p=\$$v"
@@ -95,8 +116,8 @@ CLASSES=$(find build/classes -name '*.class')
 ls -la build/dex/
 
 echo "== 5/6 合并 dex + zipalign =="
-python - <<'PY'
-import zipfile, shutil, os
+"$PY" - <<'PY'
+import zipfile, shutil
 shutil.copy('build/base.apk', 'build/withdex.apk')
 with zipfile.ZipFile('build/withdex.apk', 'a', zipfile.ZIP_DEFLATED) as z:
     z.write('build/dex/classes.dex', 'classes.dex')
@@ -105,16 +126,26 @@ PY
 "$ZIPALIGN" -f -p 4 build/withdex.apk build/aligned.apk
 
 echo "== 6/6 签名 =="
+# 密码可由环境变量覆盖；CI 用 Secrets 注入，避免把正式签名口令写死在脚本里。
+KS_PASS="${YISHUN_KS_PASS:-yishun2026}"
+KS_ALIAS="${YISHUN_KS_ALIAS:-yishun}"
+
 if [ ! -f keystore.jks ]; then
-  "$KEYTOOL" -genkeypair -v -keystore keystore.jks -alias yishun \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass yishun2026 -keypass yishun2026 \
-    -dname "CN=Haomao, OU=Mobile, O=Haomao, L=Wuhan, ST=Hubei, C=CN" 2>&1 | tail -2
+  if [ -n "${YISHUN_KS_B64:-}" ]; then
+    echo "  从 YISHUN_KS_B64 还原 keystore.jks"
+    printf '%s' "$YISHUN_KS_B64" | base64 -d > keystore.jks
+  else
+    echo "  未提供 keystore，生成调试签名（跨构建不可覆盖安装）"
+    "$KEYTOOL" -genkeypair -v -keystore keystore.jks -alias "$KS_ALIAS" \
+      -keyalg RSA -keysize 2048 -validity 10000 \
+      -storepass "$KS_PASS" -keypass "$KS_PASS" \
+      -dname "CN=Haomao, OU=Mobile, O=Haomao, L=Wuhan, ST=Hubei, C=CN" 2>&1 | tail -2
+  fi
 fi
 
 "$JAVA" -jar "$(W "$SIGNER_JAR")" sign \
-  --ks keystore.jks --ks-key-alias yishun \
-  --ks-pass pass:yishun2026 --key-pass pass:yishun2026 \
+  --ks keystore.jks --ks-key-alias "$KS_ALIAS" \
+  --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out build/yishun.apk \
   build/aligned.apk
 
