@@ -1,0 +1,19 @@
+# 脚本必须是 LF。
+# 否则在 Windows 上编辑后提交成 CRLF，Linux Runner 上 bash 会直接报
+#     build.sh: line 2: $'\r': command not found
+*.sh      text eol=lf
+*.bash    text eol=lf
+
+# 二进制资源别当文本处理，否则 diff / eol 转换会破坏文件
+*.apk     binary
+*.jar     binary
+*.jks     binary
+*.keystore binary
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.webp    binary
+*.mp4     binary
+*.aab     binary
+*.so      binary
+*.dex     binary
