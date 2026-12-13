@@ -1,0 +1,20 @@
+# ---- 构建产物 ----
+*.apk
+*.aab
+*.idsig
+android/build/
+android/gen/
+
+# ---- 签名私钥：绝不提交 ----
+*.jks
+*.keystore
+android/keystore.jks
+
+# ---- 本机工具链 ----
+.toolchain/
+
+# ---- 临时文件 ----
+*.raw
+*.log
+.DS_Store
+Thumbs.db

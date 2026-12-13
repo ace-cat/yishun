@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>摄像头能力探测</title>
+<style>
+  html,body{margin:0;background:#000;color:#e8e8e8;
+    font:12px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;}
+  #out{white-space:pre-wrap;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+  .k{color:#7fd1ff}
+  .v{color:#9dff9d}
+  .w{color:#ffc75f}
+  .e{color:#ff7a7a}
+  h2{font-size:13px;margin:0 0 8px;color:#fff}
+</style>
+</head>
+<body>
+<div id="out">探测中…</div>
+<script>
+(function(){
+  var out = document.getElementById('out');
+  var lines = [];
+  function log(s){ lines.push(s); out.textContent = lines.join('\n'); console.log('[PROBE] ' + s); }
+
+  function dims(name, t){
+    if(!t) return;
+    var st = t.getSettings ? t.getSettings() : {};
+    var cap = null;
+    try { cap = t.getCapabilities ? t.getCapabilities() : null; } catch(e){ cap = {error:String(e)}; }
+    log(name + '  settings=' + JSON.stringify({w:st.width,h:st.height,fps:st.frameRate,ar:st.aspectRatio,df:st.deviceId}));
+    if(cap){
+      log(name + '  cap.width=' + JSON.stringify(cap.width) + '  cap.height=' + JSON.stringify(cap.height));
+      log(name + '  cap.frameRate=' + JSON.stringify(cap.frameRate));
+      if(cap.focusMode) log('  focusMode=' + JSON.stringify(cap.focusMode));
+      if(cap.exposureMode) log('  exposureMode=' + JSON.stringify(cap.exposureMode));
+      if(cap.zoom) log('  zoom=' + JSON.stringify(cap.zoom));
+    } else {
+      log(name + '  getCapabilities 不可用');
+    }
+  }
+
+  function stop(st){ if(st) st.getTracks().forEach(function(t){ t.stop(); }); }
+
+  function tryConstraints(label, constraints){
+    return new Promise(function(resolve){
+      navigator.mediaDevices.getUserMedia(constraints).then(function(st){
+        var t = st.getVideoTracks()[0];
+        var s = t.getSettings ? t.getSettings() : {};
+        log(label + ' -> 实际 ' + s.width + 'x' + s.height +
+            (s.frameRate ? (' @' + Math.round(s.frameRate) + 'fps') : ''));
+        stop(st);
+        resolve(s.width * s.height || 0);
+      }).catch(function(e){
+        log(label + ' -> 失败 ' + (e && e.name || e));
+        resolve(-1);
+      });
+    });
+  }
+
+  async function run(){
+    log('== 环境 ==');
+    log('UA: ' + navigator.userAgent);
+    log('ImageCapture: ' + (typeof window.ImageCapture));
+    log('mediaDevices: ' + (navigator.mediaDevices ? 'yes' : 'no'));
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      log('无法访问摄像头 API，结束'); return;
+    }
+
+    log('');
+    log('== 枚举设备 ==');
+    try {
+      var devs = await navigator.mediaDevices.enumerateDevices();
+      devs.forEach(function(d,i){
+        log('[' + i + '] ' + d.kind + '  ' + (d.label || '(无标签)') + '  id=' + (d.deviceId||'').slice(0,10));
+      });
+    } catch(e){ log('enumerateDevices 失败: ' + e); }
+
+    log('');
+    log('== 默认后摄：能力 ==');
+    var st0 = null;
+    try {
+      st0 = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } }, audio: false
+      });
+      dims('默认', st0.getVideoTracks()[0]);
+    } catch(e){
+      log('默认后摄打不开: ' + (e && e.name || e));
+    }
+    stop(st0);
+
+    log('');
+    log('== 逐个分辨率探测（ideal）==');
+    var cands = [
+      [4096,3072],[3840,2880],[3264,2448],[2592,1944],
+      [3840,2160],[2560,1440],[1920,1440],[1920,1080],[1440,1920],[1280,720]
+    ];
+    var best = {px:0, w:0, h:0};
+    for (var i = 0; i < cands.length; i++){
+      var w = cands[i][0], h = cands[i][1];
+      var label = 'request ' + w + 'x' + h;
+      var st = null;
+      try {
+        st = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' },
+                   width: { ideal: w }, height: { ideal: h } },
+          audio: false
+        });
+        var t = st.getVideoTracks()[0];
+        var s = t.getSettings ? t.getSettings() : {};
+        var px = (s.width||0) * (s.height||0);
+        log(label + ' -> 实际 ' + s.width + 'x' + s.height + '  (' + (px/1e6).toFixed(1) + 'MP)');
+        if (px > best.px) { best = {px:px, w:s.width, h:s.height}; }
+        stop(st);
+      } catch(e){
+        log(label + ' -> 失败 ' + (e && e.name || e));
+      }
+    }
+    log('');
+    log('== 最大可用: ' + best.w + 'x' + best.h + ' (' + (best.px/1e6).toFixed(1) + 'MP) ==');
+
+    log('');
+    log('== ImageCapture 静态拍照能力 ==');
+    var st1 = null;
+    try {
+      st1 = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' },
+                 width: { ideal: best.w }, height: { ideal: best.h } },
+        audio: false
+      });
+      var tr = st1.getVideoTracks()[0];
+      var s1 = tr.getSettings ? tr.getSettings() : {};
+      log('取流: ' + s1.width + 'x' + s1.height);
+
+      if (typeof window.ImageCapture === 'function'){
+        var ic = new ImageCapture(tr);
+        try {
+          var caps = await ic.getPhotoCapabilities();
+          log('photoCapabilities: ' + JSON.stringify(caps));
+        } catch(e){ log('getPhotoCapabilities 失败: ' + (e && e.name || e)); }
+
+        // 直接拍一张，看真实输出尺寸
+        try {
+          var blob = await ic.takePhoto();
+          log('takePhoto OK  size=' + blob.size + ' bytes  type=' + blob.type);
+          var bmp = await createImageBitmap(blob);
+          log('== takePhoto 实际像素: ' + bmp.width + 'x' + bmp.height +
+              ' (' + ((bmp.width*bmp.height)/1e6).toFixed(1) + 'MP) ==');
+        } catch(e){
+          log('takePhoto 失败: ' + (e && e.name || e) + ' ' + (e && e.message || ''));
+        }
+      } else {
+        log('ImageCapture 不支持');
+      }
+    } catch(e){
+      log('取流失败: ' + (e && e.name || e));
+    }
+    stop(st1);
+
+    log('');
+    log('== 探测结束 ==');
+    console.log('[PROBE] DONE');
+  }
+
+  run().catch(function(e){ log('异常: ' + e); console.log('[PROBE] ERR ' + e); });
+})();
+</script>
+</body>
+</html>

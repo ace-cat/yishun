@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>一瞬 · LEICA MOMENT</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; background: #000; color: #eee; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  header {
+    flex: 0 0 auto; padding: 14px 20px 10px;
+    display: flex; align-items: baseline; gap: 10px;
+    background: linear-gradient(180deg, #050505, #000);
+  }
+  header h1 {
+    font-size: 21px; font-weight: 700; letter-spacing: .16em; color: #fff;
+  }
+  header .sub {
+    font-size: 10px; letter-spacing: .14em; color: #6b6b6b; text-transform: uppercase;
+  }
+  header .rot-btn {
+    margin-left: auto; align-self: center;
+    background: rgba(255,255,255,.10); border: none; border-radius: 11px;
+    padding: 5px 9px; cursor: pointer;
+    font: 500 10px/1 -apple-system, "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: .08em; color: #bbb;
+  }
+  header .rot-btn:active { background: rgba(255,255,255,.24); color: #fff; }
+
+  #stage {
+    flex: 1 1 auto; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: #000; min-height: 0;
+  }
+  #preview { display: block; margin: auto; }
+  /* 取景：铺满整个 stage，像素比与 stage 一致，不会变形 */
+  #preview.cam {
+    position: absolute; left: 0; top: 0;
+    width: 100%; height: 100%;
+  }
+  /* 相册：按原图比例完整显示 */
+  #preview.photo { max-width: 100%; max-height: 100%; }
+  #video {
+    position: absolute; width: 2px; height: 2px;
+    opacity: 0; pointer-events: none; left: 0; top: 0;
+  }
+  #hint {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    max-width: 84%; padding: 10px 16px; border-radius: 10px;
+    background: rgba(20,20,20,.86); border: 1px solid rgba(255,255,255,.12);
+    font-size: 12.5px; line-height: 1.6; color: #cfcfcf; text-align: center;
+    display: none; backdrop-filter: blur(8px);
+  }
+
+  footer {
+    flex: 0 0 auto; padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    background: #070707; border-top: 1px solid rgba(255,255,255,.07);
+  }
+  /* 5 档风格：3 + 2 自动换行并整行居中 */
+  #looks {
+    display: flex; gap: 8px; justify-content: center;
+    margin: 0 auto 14px; max-width: 84%;   /* 限宽逼出 3+2 两行居中，胜过 4+1 */
+    flex-wrap: wrap;
+  }
+  .chip {
+    appearance: none; border: 1px solid rgba(255,255,255,.22);
+    background: transparent; color: #bbb; cursor: pointer;
+    padding: 8px 13px; border-radius: 999px; font-size: 12px;
+    letter-spacing: .04em; transition: all .18s ease;
+    font-family: inherit; white-space: nowrap;
+  }
+  .chip.on {
+    background: #f2f2f2; color: #0a0a0a; border-color: #f2f2f2; font-weight: 600;
+  }
+
+  #actions {
+    display: flex; align-items: center; justify-content: space-around;
+    padding: 0 8px;
+  }
+  .side-btn {
+    appearance: none; border: 0; background: transparent; color: #d0d0d0;
+    font-size: 12.5px; letter-spacing: .06em; cursor: pointer;
+    padding: 10px 6px; min-width: 64px; font-family: inherit;
+  }
+  .side-btn.dim { color: #4a4a4a; }
+
+  #shutter {
+    appearance: none; width: 66px; height: 66px; border-radius: 50%;
+    border: 3px solid #fff; background: transparent; cursor: pointer;
+    position: relative; padding: 0; transition: transform .12s ease;
+  }
+  #shutter::after {
+    content: ''; position: absolute; inset: 5px; border-radius: 50%;
+    background: #fff; transition: background .15s ease;
+  }
+  #shutter:active { transform: scale(.94); }
+  #shutter:active::after { background: #d8141f; }
+
+  #busy {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.72); z-index: 50; color: #ddd; font-size: 13px; letter-spacing: .1em;
+  }
+  #busy.on { display: flex; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>一瞬</h1>
+    <span class="sub">LEICA MOMENT</span>
+    <button id="rotBtn" class="rot-btn" type="button">↺ 0°</button>
+  </header>
+
+  <main id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="preview"></canvas>
+    <div id="hint"></div>
+  </main>
+
+  <footer>
+    <div id="looks"></div>
+    <div id="actions">
+      <button class="side-btn" id="pickBtn">相册</button>
+      <button id="shutter"></button>
+      <button class="side-btn" id="wmBtn">水印 开</button>
+    </div>
+  </footer>
+</div>
+
+<div id="busy">处理中…</div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------------
+     风格定义
+     每一项对应一条 LUT：contrast(线性) → sCurve(柔和 S) → lift(抬黑)
+     → 每通道 gain(白平衡偏色) → sat(饱和度) / mono(去色)
+     grain / vignette 为叠加层强度
+  --------------------------------------------------------------- */
+  var LOOKS = {
+    ccd: {
+      label: '传奇 CCD',
+      sub: 'M9 · 日光白平衡',
+      contrast: 1.14, sCurve: 0.46, lift: 0,
+      rGain: 1.042, gGain: 1.012, bGain: 0.948,
+      sat: 1.16, grain: 0.20, vignette: 0.58, mono: false
+    },
+    classic: {
+      label: '当代经典',
+      sub: '全画幅 · 自动白平衡',
+      contrast: 0.98, sCurve: 0.20, lift: 0.022,
+      rGain: 1.004, gGain: 1.000, bGain: 0.994,
+      sat: 0.95, grain: 0.07, vignette: 0.32, mono: false
+    },
+    mono: {
+      label: '黑白胶片',
+      sub: 'Monopan 50 · 银盐颗粒',
+      contrast: 1.24, sCurve: 0.52, lift: 0,
+      rGain: 1.000, gGain: 1.000, bGain: 1.000,
+      sat: 0, grain: 0.30, vignette: 0.50, mono: true
+    },
+
+    /* 哈苏：HNCS 自然色彩。招牌是「克制」——
+       不推饱和（sat 1.00），靠抬黑(lift)让暗部里留住细节，
+       高光滚降很绵(sCurve 低)，几乎无颗粒无暗角（数码后背）。 */
+    hassel: {
+      label: '哈苏色彩',
+      sub: 'HNCS · 自然色彩',
+      contrast: 0.96, sCurve: 0.24, lift: 0.029,
+      rGain: 1.014, gGain: 1.010, bGain: 0.976,
+      sat: 1.00, grain: 0.02, vignette: 0.12, mono: false,
+      // 暗部极轻偏青（抑制黄堆积）、高光微暖 —— 幅度都必须小，大了就不像哈苏
+      split: { sh: [-0.012, 0.000, 0.014], hi: [0.014, 0.004, -0.010] }
+    },
+
+    /* 蔡司：T* 镀膜德味。微反差硬(sCurve 高)、浓郁(sat 高)、暗部扎实(lift 0)，
+       红压蓝提 = 蔡司蓝，且肤色不会被推红。 */
+    zeiss: {
+      label: '蔡司德味',
+      sub: 'T* 镀膜 · 高微反差',
+      contrast: 1.20, sCurve: 0.44, lift: 0,
+      rGain: 0.978, gGain: 1.002, bGain: 1.034,
+      sat: 1.22, grain: 0.05, vignette: 0.26, mono: false,
+      // 德味的核心：暗部冷青、高光通透微暖
+      split: { sh: [-0.066, -0.010, 0.084], hi: [0.014, 0.002, -0.010] }
+    }
+  };
+
+  var ORDER = ['ccd', 'classic', 'mono', 'hassel', 'zeiss'];
+
+  /* ---------------- 状态 ---------------- */
+  var current = 'ccd';
+  var mode = 'camera';        // camera | photo
+  var stream = null;
+  var sourceImg = null;
+  var watermarkOn = true;
+  var hasCamera = false;
+  var procs = {};
+  var grainCanvas = null;
+  var vigCache = {};
+
+  var video = document.getElementById('video');
+  var canvas = document.getElementById('preview');
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  var PREVIEW_MAX = 1280;  // 预览画布长边：太小会拉伸发糊，太大会拖慢每帧 LUT
+  var bufW = 0, bufH = 0, camRot = 0;
+  var _dbgVW = 0, _dbgVH = 0;
+  var _fpsT = 0, _fpsN = 0;
+  // 取景方向：0/90/180/270（顺时针角度）。默认 0 = 不旋转
+  // （旧版内置的 +90 顺时针是错的，实测 0° 文字才正立）
+  var ROT_STEPS = [0, 90, 180, 270];
+  var rotPref = 0;
+  try {
+    var _rs = localStorage.getItem('yishun_rot');
+    if (_rs !== null) {
+      var _rn = parseInt(_rs, 10);
+      if (_rn === 0 || _rn === 90 || _rn === 180 || _rn === 270) rotPref = _rn;
+    }
+  } catch (e) {}
+  var DEBUG_ON = false;
+
+  /* ---------------- 数学 ---------------- */
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+  // smoothstep 即柔和 S 曲线，0.5 处恒等于 0.5，值域严格 [0,1]
+  function sCurve(y, amt) {
+    var s = y * y * (3 - 2 * y);
+    return y * (1 - amt) + s * amt;
+  }
+
+  /* ---------------- 构建处理器 ---------------- */
+  function buildProc(look) {
+    var R = new Uint8ClampedArray(256);
+    var G = new Uint8ClampedArray(256);
+    var B = new Uint8ClampedArray(256);
+    var i, y;
+
+    for (i = 0; i < 256; i++) {
+      y = i / 255;
+      y = clamp01((y - 0.5) * look.contrast + 0.5);
+      y = sCurve(y, look.sCurve);
+      y = look.lift + y * (1 - look.lift);
+      R[i] = clamp01(y * look.rGain) * 255;
+      G[i] = clamp01(y * look.gGain) * 255;
+      B[i] = clamp01(y * look.bGain) * 255;
+    }
+
+    var sat = look.sat;
+    var mono = look.mono;
+    var sp = look.split || null;
+
+    /* 分色调：按亮度给暗部/高光分别套通道增益。
+       预计算成 256 项表，运行期只多 3 次索引 + 3 次乘。
+       权重用幂函数而不是线性，让偏移集中在两端、中间调基本不动。 */
+    if (sp) {
+      var tR = new Float32Array(256), tG = new Float32Array(256), tB = new Float32Array(256);
+      for (i = 0; i < 256; i++) {
+        var tt = i / 255;
+        var ws = Math.pow(1 - tt, 1.35);   // 暗部权重
+        var wh = Math.pow(tt, 2.0);        // 高光权重，更集中
+        tR[i] = 1 + sp.sh[0] * ws + sp.hi[0] * wh;
+        tG[i] = 1 + sp.sh[1] * ws + sp.hi[1] * wh;
+        tB[i] = 1 + sp.sh[2] * ws + sp.hi[2] * wh;
+      }
+
+      return function procSplit(d) {
+        var n = d.length;
+        if (mono) {
+          for (var k = 0; k < n; k += 4) {
+            var l = 0.40 * R[d[k]] + 0.50 * G[d[k + 1]] + 0.10 * B[d[k + 2]];
+            var q = (l < 0 ? 0 : (l > 255 ? 255 : (l + 0.5) | 0));
+            d[k] = l * tR[q]; d[k + 1] = l * tG[q]; d[k + 2] = l * tB[q];
+          }
+        } else {
+          for (var j = 0; j < n; j += 4) {
+            var r = R[d[j]], g = G[d[j + 1]], b = B[d[j + 2]];
+            var l2 = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            var q2 = (l2 < 0 ? 0 : (l2 > 255 ? 255 : (l2 + 0.5) | 0));
+            var tr = tR[q2], tg = tG[q2], tb = tB[q2];
+            d[j]     = (l2 + sat * (r - l2)) * tr;
+            d[j + 1] = (l2 + sat * (g - l2)) * tg;
+            d[j + 2] = (l2 + sat * (b - l2)) * tb;
+          }
+        }
+      };
+    }
+
+    return function proc(d) {
+      var n = d.length;
+      if (mono) {
+        for (var k = 0; k < n; k += 4) {
+          // 偏红滤镜权重：天空压暗、皮肤提亮，接近黑白胶片 + 红滤镜
+          var l = 0.40 * R[d[k]] + 0.50 * G[d[k + 1]] + 0.10 * B[d[k + 2]];
+          d[k] = l; d[k + 1] = l; d[k + 2] = l;
+        }
+      } else {
+        for (var j = 0; j < n; j += 4) {
+          var r = R[d[j]], g = G[d[j + 1]], b = B[d[j + 2]];
+          var l2 = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          d[j]     = l2 + sat * (r - l2);
+          d[j + 1] = l2 + sat * (g - l2);
+          d[j + 2] = l2 + sat * (b - l2);
+        }
+      }
+    };
+  }
+
+  /* ---------------- 颗粒层 ---------------- */
+  function makeGrain() {
+    var size = 384;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d');
+    var id = g.createImageData(size, size);
+    var d = id.data;
+    for (var i = 0; i < d.length; i += 4) {
+      // 4 次均匀分布求和 → 近似高斯，向 128 集中
+      var n = 0;
+      for (var k = 0; k < 4; k++) n += Math.random();
+      n = (n - 2) / 2;
+      var v = 128 + n * 118;
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    g.putImageData(id, 0, 0);
+    return c;
+  }
+
+  /* ---------------- 暗角层 ---------------- */
+  function vignetteFor(look) {
+    var key = look.label;
+    if (vigCache[key]) return vigCache[key];
+
+    var size = 512;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d');
+    var edge = Math.round(255 * (1 - look.vignette));
+    var grad = g.createRadialGradient(
+      size / 2, size / 2, size * 0.22,
+      size / 2, size / 2, size * 0.72
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.44, 'rgba(255,255,255,1)');
+    grad.addColorStop(1, 'rgba(' + edge + ',' + edge + ',' + edge + ',1)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    vigCache[key] = c;
+    return c;
+  }
+
+  /* ---------------- 叠加颗粒 + 暗角 ---------------- */
+  function applyOverlays(c, w, h, look) {
+    if (look.grain > 0 && grainCanvas) {
+      var pat = c.createPattern(grainCanvas, 'repeat');
+      if (pat) {
+        var ox = (Math.random() * 384) | 0;
+        var oy = (Math.random() * 384) | 0;
+        c.save();
+        c.globalCompositeOperation = 'overlay';
+        c.globalAlpha = look.grain;
+        c.translate(ox, oy);
+        c.fillStyle = pat;
+        c.fillRect(-ox, -oy, w, h);
+        c.restore();
+      }
+    }
+
+    if (look.vignette > 0) {
+      c.save();
+      c.globalCompositeOperation = 'multiply';
+      c.drawImage(vignetteFor(look), 0, 0, w, h);
+      c.restore();
+    }
+  }
+
+  /* ---------------- 水印 ---------------- */
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  function drawWatermark(c, w, h, look) {
+    var m = Math.min(w, h);
+    var pad = Math.round(m * 0.042);
+    var barH = Math.round(m * 0.128);
+    var x = pad, y = h - pad - barH, bw = w - pad * 2;
+
+    c.save();
+
+    c.fillStyle = 'rgba(255,255,255,0.94)';
+    roundRect(c, x, y, bw, barH, barH * 0.16);
+    c.fill();
+
+    var dot = barH * 0.105;
+    var dx = x + barH * 0.34;
+    var dy = y + barH * 0.355;
+    c.fillStyle = '#E20612';
+    c.beginPath();
+    c.arc(dx, dy, dot, 0, Math.PI * 2);
+    c.fill();
+
+    var line1 = y + barH * 0.33;
+    var line2 = y + barH * 0.71;
+    var big = Math.round(barH * 0.215);
+    var sml = Math.round(barH * 0.155);
+    var left = dx + dot * 2.4;
+    var right = x + bw - barH * 0.34;
+
+    c.textBaseline = 'middle';
+
+    c.textAlign = 'left';
+    c.fillStyle = '#111';
+    c.font = '700 ' + big + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+    c.fillText('LEICA MOMENT', left, line1);
+
+    c.fillStyle = '#7a7a7a';
+    c.font = '400 ' + sml + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+    c.fillText(look.label, left, line2);
+
+    c.textAlign = 'right';
+    c.fillStyle = '#111';
+    c.font = '500 ' + sml + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+    c.fillText('23mm  f/1.67', right, line1);
+
+    c.fillStyle = '#7a7a7a';
+    c.font = '400 ' + sml + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+    c.fillText('1/125s  ISO 100', right, line2);
+
+    c.restore();
+  }
+
+  /* ---------------- 流程：源 → 成品 canvas ---------------- */
+  /* targetRatio: 输出宽/高；fit='cover' 时按该比例裁切，否则完整保留 */
+  function processToCanvas(src, sw, sh, maxDim, withWatermark, rot, fit, targetRatio) {
+    rot = rot || 0;
+    fit = fit || 'none';
+    var swap = rotSwap(rot);
+    var ew = swap ? sh : sw, eh = swap ? sw : sh;
+    var w, h;
+    if (targetRatio) {
+      if (targetRatio >= 1) { w = maxDim; h = Math.max(1, Math.round(maxDim / targetRatio)); }
+      else { h = maxDim; w = Math.max(1, Math.round(maxDim * targetRatio)); }
+    } else {
+      var scale = Math.min(1, maxDim / Math.max(ew, eh));
+      w = Math.max(1, Math.round(ew * scale));
+      h = Math.max(1, Math.round(eh * scale));
+    }
+
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var cx = c.getContext('2d', { willReadFrequently: true });
+
+    if (fit === 'cover') {
+      drawFit(cx, src, sw, sh, rot);
+    } else if (rot === 90 || rot === 270) {
+      paintRotated(cx, src, 0, 0, sw, sh, h, w, rot);
+    } else if (rot === 180) {
+      paintRotated(cx, src, 0, 0, sw, sh, w, h, rot);
+    } else {
+      cx.drawImage(src, 0, 0, w, h);
+    }
+
+    var id = cx.getImageData(0, 0, w, h);
+    procs[current](id.data);
+    cx.putImageData(id, 0, 0);
+
+    applyOverlays(cx, w, h, LOOKS[current]);
+
+    if (withWatermark && watermarkOn) drawWatermark(cx, w, h, LOOKS[current]);
+
+    return c;
+  }
+
+  /* ---------------- 相机 ---------------- */
+  function showHint(text) {
+    var el = document.getElementById('hint');
+    el.textContent = text || '';
+    el.style.display = text ? 'block' : 'none';
+  }
+
+  /* 计算源矩形：把 src 按 cover 方式裁成 dw:dh 的比例。
+     rot=90 时 dw/dh 互换，因为绘制会在旋转后的坐标空间里进行。 */
+  function fitCover(srcW, srcH, dstW, dstH, rot) {
+    var dw = rot ? dstH : dstW;
+    var dh = rot ? dstW : dstH;
+    var targetRatio = dw / dh;
+    var srcRatio = srcW / srcH;
+    var sw, sh;
+    if (srcRatio > targetRatio) {
+      sh = srcH; sw = srcH * targetRatio;   // 源更宽：裁左右
+    } else {
+      sw = srcW; sh = srcW / targetRatio;   // 源更高：裁上下
+    }
+    return {
+      sx: (srcW - sw) / 2, sy: (srcH - sh) / 2,
+      sw: sw, sh: sh, dw: dw, dh: dh
+    };
+  }
+
+  /* 90 / 270 需要交换目标宽高 */
+  function rotSwap(rot) { return rot === 90 || rot === 270; }
+
+  /* 统一绘制：把源矩形按顺时针 rot 度画满画布 */
+  function paintRotated(cx, src, sx, sy, sw, sh, dw, dh, rot) {
+    var W = cx.canvas.width, H = cx.canvas.height;
+    if (rot === 90) { cx.save(); cx.translate(W, 0); cx.rotate(Math.PI / 2); }
+    else if (rot === 180) { cx.save(); cx.translate(W, H); cx.rotate(Math.PI); }
+    else if (rot === 270) { cx.save(); cx.translate(0, H); cx.rotate(-Math.PI / 2); }
+    else { cx.drawImage(src, sx, sy, sw, sh, 0, 0, dw, dh); return; }
+    cx.drawImage(src, sx, sy, sw, sh, 0, 0, dw, dh);
+    cx.restore();
+  }
+
+  /* 统一的"把源画进画布"入口：cover 裁剪 + 可选旋转 */
+  function drawFit(cx, src, srcW, srcH, rot) {
+    var W = cx.canvas.width, H = cx.canvas.height;
+    var r = fitCover(srcW, srcH, W, H, rotSwap(rot));
+    paintRotated(cx, src, r.sx, r.sy, r.sw, r.sh, r.dw, r.dh, rot);
+  }
+
+  function ensureBuffer() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return false;
+    var stage = document.getElementById('stage');
+    var sw = stage.clientWidth, sh = stage.clientHeight;
+    if (!sw || !sh) return false;
+    // 画布按设备像素比建立：若直接用 CSS 像素尺寸，画布会被 DPR 倍拉伸显示，
+    // 在 1080 屏上等于把 393px 放大到 1080px，必然发糊。
+    // 上限 PREVIEW_MAX 用来防止高 DPR 机型把每帧 LUT 拖太慢。
+    var dpr = window.devicePixelRatio || 1;
+    var k = Math.min(dpr, PREVIEW_MAX / Math.max(sw, sh));
+    var w = Math.max(1, Math.round(sw * k));
+    var h = Math.max(1, Math.round(sh * k));
+    // 方向完全由 rotPref 决定，避免各机型自动判断不一致
+    camRot = rotPref;
+    if (DEBUG_ON && (vw !== _dbgVW || vh !== _dbgVH)) {
+      _dbgVW = vw; _dbgVH = vh;
+      console.log('[YISHUN] stream ' + vw + 'x' + vh + '  stage ' + w + 'x' + h + '  rot ' + camRot);
+    }
+    if (!canvas.classList.contains('cam')) {
+      canvas.classList.add('cam');
+      canvas.classList.remove('photo');
+    }
+    // 与 canvas 实际尺寸比对，避免从照片模式切回时沿用旧 buffer
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+    }
+    bufW = w; bufH = h;
+    return true;
+  }
+
+  /* 显式打开连续自动对焦：WebView 里默认不一定开启，近景容易整体发虚 */
+  function enableAutoFocus() {
+    var t = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (!t || !t.applyConstraints) return;
+    t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] })
+      .catch(function () { /* 不支持就算了，不影响出图 */ });
+  }
+
+  /* 点按对焦：把对焦点设到点击位置，并做一次单次对焦 */
+  function focusAt(nx, ny) {
+    var t = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (!t || !t.applyConstraints) return Promise.resolve(false);
+    var n = (nx < 0 ? 0 : nx > 1 ? 1 : nx);
+    var m = (ny < 0 ? 0 : ny > 1 ? 1 : ny);
+    return t.applyConstraints({
+      advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x: n, y: m }] }]
+    }).then(function () {
+      showHint('对焦中…');
+      setTimeout(function () { showHint(''); }, 600);
+      return true;
+    }).catch(function () {
+      return false;
+    });
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showHint('当前环境拿不到摄像头（需要 https 或 localhost）。\n点「相册」选张照片，风格一样能看。');
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          // 反直觉但实测如此（POCO F2 Pro / WebView 96）：
+          // 这里写 1920x1440 横尺寸，拿到的才是 1440x1920 竖流；
+          // 写成 1440x1920 反而会返回 1920x1440 横流，竖取景只能裁中间一条，
+          // 视野白丢一半、等效放大后画面发糊。
+          width: { ideal: 1920 },
+          height: { ideal: 1440 }
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      await video.play();
+      enableAutoFocus();
+      mode = 'camera';
+      hasCamera = true;
+      showHint('');
+    } catch (err) {
+      showHint('摄像头没打开（' + ((err && err.name) || 'error') + '）。\n点「相册」也能出片。');
+    }
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+    }
+    video.srcObject = null;
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  var DBG = '';
+  function dbg(t) {
+    if (!DEBUG_ON) return;
+    if (t !== DBG) { DBG = t; showHint(t); }
+  }
+
+  function loop() {
+    if (mode === 'camera' && video.readyState >= 2 && ensureBuffer()) {
+      drawFit(ctx, video, video.videoWidth, video.videoHeight, camRot);
+      var id = ctx.getImageData(0, 0, bufW, bufH);
+      procs[current](id.data);
+      ctx.putImageData(id, 0, 0);
+      applyOverlays(ctx, bufW, bufH, LOOKS[current]);
+      dbg('');
+      if (DEBUG_ON) {
+        _fpsN++;
+        var _now = Date.now();
+        if (_now - _fpsT >= 2000) {
+          console.log('[YISHUN] fps ' + (_fpsN * 1000 / (_now - _fpsT)).toFixed(1)
+            + '  canvas ' + bufW + 'x' + bufH);
+          _fpsT = _now; _fpsN = 0;
+        }
+      }
+    } else if (mode === 'camera') {
+      var st = document.getElementById('stage');
+      dbg('DBG rs=' + video.readyState + ' src=' + video.videoWidth + 'x' + video.videoHeight
+        + ' stage=' + st.clientWidth + 'x' + st.clientHeight
+        + ' buf=' + bufW + 'x' + bufH + ' rot=' + camRot);
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- 相册模式 ---------------- */
+  function renderPhoto() {
+    if (!sourceImg) return;
+    var out = processToCanvas(sourceImg, sourceImg.naturalWidth, sourceImg.naturalHeight, 1600, true);
+    canvas.width = out.width;
+    canvas.height = out.height;
+    canvas.classList.add('photo');
+    canvas.classList.remove('cam');
+    ctx.clearRect(0, 0, out.width, out.height);
+    ctx.drawImage(out, 0, 0);
+  }
+
+  function loadPhoto(file) {
+    var url = URL.createObjectURL(file);
+    var im = new Image();
+    im.onload = function () {
+      mode = 'photo';
+      sourceImg = im;
+      stopCamera();
+      renderPhoto();
+      showHint('');
+      syncPickBtn();
+      URL.revokeObjectURL(url);
+    };
+    im.onerror = function () {
+      showHint('这张图读不出来，换一张试试。');
+      URL.revokeObjectURL(url);
+    };
+    im.src = url;
+  }
+
+  /* ---------------- 导出 ---------------- */
+  function download(dataUrl) {
+    var a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'leica-moment-' + Date.now() + '.jpg';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function setBusy(on) {
+    document.getElementById('busy').classList.toggle('on', !!on);
+  }
+
+  /* 全分辨率静态拍照：ImageCapture.takePhoto() 远高于视频流
+     （视频流约 2.8MP，takePhoto 可达 12MP）。失败返回 null，调用方退回视频帧。 */
+  function grabFullRes() {
+    return new Promise(function (resolve) {
+      var track = (stream && stream.getVideoTracks) ? stream.getVideoTracks()[0] : null;
+      if (!track || typeof window.ImageCapture !== 'function') { resolve(null); return; }
+      var ic;
+      try { ic = new ImageCapture(track); } catch (e) { resolve(null); return; }
+
+      var settled = false;
+      var timer = setTimeout(function () { settled = true; resolve(null); }, 6000);
+
+      ic.takePhoto().then(function (blob) {
+        return createImageBitmap(blob);
+      }).then(function (bmp) {
+        if (settled) { if (bmp && bmp.close) bmp.close(); return; }
+        settled = true; clearTimeout(timer);
+        resolve(bmp);
+      }).catch(function (e) {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (DEBUG_ON) console.log('[YISHUN] takePhoto failed: ' + (e && e.name));
+        resolve(null);
+      });
+    });
+  }
+
+  function exportImage() {
+    setBusy(true);
+    var t0 = Date.now();
+
+    function save(out) {
+      try {
+        if (!out) {
+          showHint('还没画面。点「相册」选一张，或允许摄像头。');
+          setBusy(false);
+          return;
+        }
+        var dataUrl = out.toDataURL('image/jpeg', 0.95);
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveImage === 'function') {
+          window.AndroidBridge.saveImage(dataUrl);
+        } else {
+          download(dataUrl);
+        }
+        if (DEBUG_ON) {
+          console.log('[YISHUN] shot ' + out.width + 'x' + out.height
+            + ' ' + (dataUrl.length / 1048576).toFixed(1) + 'MB  ' + (Date.now() - t0) + 'ms');
+        }
+      } catch (e) {
+        showHint('导出失败：' + e.message);
+      }
+      setBusy(false);
+    }
+
+    // 相册模式：原图直接处理
+    if (mode === 'photo' && sourceImg) {
+      setTimeout(function () {
+        save(processToCanvas(
+          sourceImg, sourceImg.naturalWidth, sourceImg.naturalHeight, 4600, true
+        ));
+      }, 20);
+      return;
+    }
+
+    if (!video.videoWidth) { save(null); return; }
+
+    var stage = document.getElementById('stage');
+    var ratio = stage.clientHeight ? stage.clientWidth / stage.clientHeight : 0;
+
+    grabFullRes().then(function (bmp) {
+      var out;
+      if (bmp) {
+        out = processToCanvas(bmp, bmp.width, bmp.height, 4600, true, camRot, 'cover', ratio);
+        if (bmp.close) bmp.close();
+      } else {
+        // 退回视频帧：至少保证能出片
+        out = processToCanvas(
+          video, video.videoWidth, video.videoHeight, 4600, true, camRot, 'cover', ratio
+        );
+      }
+      save(out);
+    });
+  }
+
+  /* ---------------- UI ---------------- */
+  function buildChips() {
+    var box = document.getElementById('looks');
+    box.innerHTML = '';
+    ORDER.forEach(function (k) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (k === current ? ' on' : '');
+      b.textContent = LOOKS[k].label;
+      b.dataset.k = k;
+      b.onclick = function () {
+        current = k;
+        Array.prototype.forEach.call(box.children, function (c) {
+          c.classList.toggle('on', c.dataset.k === k);
+        });
+        if (mode === 'photo') renderPhoto();
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function syncPickBtn() {
+    var btn = document.getElementById('pickBtn');
+    if (mode === 'photo' && hasCamera) {
+      btn.textContent = '取景';
+      btn.onclick = function () {
+        mode = 'camera';
+        sourceImg = null;
+        showHint('');
+        syncPickBtn();
+        startCamera();
+      };
+    } else {
+      btn.textContent = '相册';
+      btn.onclick = function () {
+        document.getElementById('file').click();
+      };
+    }
+  }
+
+  function bind() {
+    document.getElementById('file').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (f) loadPhoto(f);
+      e.target.value = '';
+    });
+
+    document.getElementById('shutter').addEventListener('click', exportImage);
+
+    document.getElementById('wmBtn').addEventListener('click', function () {
+      watermarkOn = !watermarkOn;
+      this.textContent = '水印 ' + (watermarkOn ? '开' : '关');
+      this.classList.toggle('dim', !watermarkOn);
+      if (mode === 'photo') renderPhoto();
+    });
+
+    // 点按取景区对焦（点快门不算，快门在 footer 里）
+    var stageEl = document.getElementById('stage');
+    stageEl.addEventListener('pointerdown', function (e) {
+      if (mode !== 'camera' || !stream) return;
+      var r = stageEl.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      var nx = (e.clientX - r.left) / r.width;
+      var ny = (e.clientY - r.top) / r.height;
+      // 画面经过 cover 裁剪，点击点换算到取景画布内的相对位置
+      focusAt(nx, ny);
+    });
+
+    // 取景方向切换：270(逆时针90) -> 0 -> 90 -> 180，选择会被记住
+    var rotBtn = document.getElementById('rotBtn');
+    function paintRotBtn() { rotBtn.textContent = '↺ ' + rotPref + '°'; }
+    paintRotBtn();
+    rotBtn.addEventListener('click', function () {
+      var i = ROT_STEPS.indexOf(camRot);
+      rotPref = ROT_STEPS[(i + 1) % ROT_STEPS.length];
+      camRot = rotPref;
+      try { localStorage.setItem('yishun_rot', String(rotPref)); } catch (e) {}
+      paintRotBtn();
+    });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function boot() {
+    ORDER.forEach(function (k) { procs[k] = buildProc(LOOKS[k]); });
+    grainCanvas = makeGrain();
+
+    // 深链参数：?look=ccd|classic|mono|hassel|zeiss 直接指定风格
+    var qs = new URLSearchParams(location.search);
+    DEBUG_ON = !!qs.get('debug');
+    var want = qs.get('look');
+    if (want && LOOKS[want]) current = want;
+
+    buildChips();
+    bind();
+    syncPickBtn();
+    startCamera();
+    requestAnimationFrame(loop);
+
+    // 调试用：?autoshot=1 进入后自动出片一次
+    if (qs.get('autoshot')) {
+      setTimeout(function () { exportImage(); }, 3500);
+    }
+
+    console.log('[一瞬] ready ·', ORDER.length, 'looks');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>

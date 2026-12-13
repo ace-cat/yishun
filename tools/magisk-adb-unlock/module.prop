@@ -1,0 +1,6 @@
+id=miui_adb_unlock
+name=MIUI ADB 全解锁
+version=v1.0
+versionCode=1
+author=ace-cat & 好猫
+description=开机自动写入 persist.security.adbinput / persist.security.adbinstall / adb_security_debug，解除 MIUI 对 adb 模拟输入(pm grant/settings put)与 adb install 的限制。卸载模块自动还原为 0。

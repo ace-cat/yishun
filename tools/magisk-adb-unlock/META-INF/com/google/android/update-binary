@@ -1,0 +1,27 @@
+#!/sbin/sh
+#################
+# Magisk Module Installer
+#################
+umask 022
+
+ui_print() { echo "$1"; }
+
+OUTFD=$2
+ZIPFILE=$3
+
+mount /data 2>/dev/null
+
+if [ ! -f /data/adb/magisk/util_functions.sh ]; then
+  ui_print "! 未找到 Magisk，请先安装 Magisk v20.4+"
+  exit 1
+fi
+
+. /data/adb/magisk/util_functions.sh
+
+if [ "$MAGISK_VER_CODE" -lt 20400 ]; then
+  ui_print "! Magisk 版本过低，需要 v20.4+"
+  exit 1
+fi
+
+install_module
+exit 0
