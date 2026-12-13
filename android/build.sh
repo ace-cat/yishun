@@ -129,14 +129,18 @@ echo "== 6/6 签名 =="
 # 密码可由环境变量覆盖；CI 用 Secrets 注入，避免把正式签名口令写死在脚本里。
 KS_PASS="${YISHUN_KS_PASS:-yishun2026}"
 KS_ALIAS="${YISHUN_KS_ALIAS:-yishun}"
+# 钥匙路径可外部指定（本地放在仓库外、CI 从 Secrets 还原），
+# 这样多个构建目录共用同一把钥匙，不会各自生成导致覆盖安装失败。
+KS_FILE="${YISHUN_KS:-keystore.jks}"
 
-if [ ! -f keystore.jks ]; then
+if [ ! -f "$KS_FILE" ]; then
   if [ -n "${YISHUN_KS_B64:-}" ]; then
-    echo "  从 YISHUN_KS_B64 还原 keystore.jks"
-    printf '%s' "$YISHUN_KS_B64" | base64 -d > keystore.jks
+    echo "  从 YISHUN_KS_B64 还原 $KS_FILE"
+    printf '%s' "$YISHUN_KS_B64" | base64 -d > "$KS_FILE"
   else
     echo "  未提供 keystore，生成调试签名（跨构建不可覆盖安装）"
-    "$KEYTOOL" -genkeypair -v -keystore keystore.jks -alias "$KS_ALIAS" \
+    echo "  ⚠️ 这把钥匙只此一份，丢了就无法再升级覆盖安装，请自行备份。"
+    "$KEYTOOL" -genkeypair -v -keystore "$KS_FILE" -alias "$KS_ALIAS" \
       -keyalg RSA -keysize 2048 -validity 10000 \
       -storepass "$KS_PASS" -keypass "$KS_PASS" \
       -dname "CN=Haomao, OU=Mobile, O=Haomao, L=Wuhan, ST=Hubei, C=CN" 2>&1 | tail -2
@@ -144,7 +148,7 @@ if [ ! -f keystore.jks ]; then
 fi
 
 "$JAVA" -jar "$(W "$SIGNER_JAR")" sign \
-  --ks keystore.jks --ks-key-alias "$KS_ALIAS" \
+  --ks "$KS_FILE" --ks-key-alias "$KS_ALIAS" \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out build/yishun.apk \
   build/aligned.apk

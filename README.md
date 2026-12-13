@@ -68,9 +68,24 @@ cd android
 ```
 
 脚本会自动定位工具链、从 `AndroidManifest.xml` 读取版本号、把根目录的 `index.html` 同步进 `assets/`。
-**首次构建会自动生成调试签名** `keystore.jks`（已在 `.gitignore` 中排除）。
 
-> ⚠️ 自签名的 APK 每次换签名就无法覆盖安装，升级前请先卸载旧版。
+### 关于签名（踩过的坑，务必看）
+
+**首次构建会自动生成一把钥匙** `keystore.jks`（已在 `.gitignore` 中排除）。
+
+> ⚠️ **这把钥匙只此一份，丢了就再也签不出能覆盖安装的新版。** 请立刻备份到仓库外。
+
+更隐蔽的坑：如果你在**两个不同的构建目录**各跑一次 `build.sh`，两边都会各自生成一把钥匙，产出的 APK 签名不同 —— 老用户升级时会撞上 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，只能先卸载（运行时权限、设置全部丢失）。
+
+所以钥匙要**固定在仓库外的一个位置**，每次构建指过去：
+
+```bash
+export YISHUN_KS=/path/to/yishun-release.jks   # 不指定则用当前目录的 keystore.jks
+./build.sh
+```
+
+口令与别名同样可覆盖：`YISHUN_KS_PASS` / `YISHUN_KS_ALIAS`。
+CI 用 `YISHUN_KS_B64` 从 Secrets 还原成文件，指向同一把钥匙。
 
 `build.sh` 同时支持 Windows（Git Bash）与 Linux/macOS：路径转换会判断有没有 `cygpath`，工具查找先试 `*.exe` 再试无后缀。
 
