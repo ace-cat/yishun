@@ -1,0 +1,93 @@
+name: 问题反馈
+description: 装不上、黑屏、出片糊、颜色不对、闪退
+title: '[bug] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        相机的问题大多和**具体机型 / 系统 / 浏览器**强相关，缺这几项基本没法定位，麻烦填完整。
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 用的哪个版本
+      options:
+        - 安卓 APK
+        - 网页版（浏览器直接打开）
+        - 自己构建的
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      description: APK 看设置里的版本或 Release tag；网页版看 `?debug=1` 打印的日志
+      placeholder: v2.5
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统版本
+      placeholder: POCO F2 Pro / MIUI 14 / Android 12
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器与版本（仅网页版）
+      placeholder: Chrome 131 / Safari 17 / Edge 131
+
+  - type: dropdown
+    id: look
+    attributes:
+      label: 出问题时的风格档
+      options:
+        - 传奇 CCD
+        - 当代经典
+        - 黑白胶片
+        - 哈苏色彩
+        - 蔡司德味
+        - 富士正片
+        - 柯达胶片
+        - 与风格无关
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 实际发生了什么？黑屏 / 画面糊 / 偏色 / 装不上 / 按快门没反应……
+      placeholder: 切到「富士正片」后整个取景窗变成青灰色，换回其他档就正常
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: |
+        安卓：`adb logcat -s YISHUN chromium` 能抓到页面的 console 输出
+        网页版：地址后加 `?debug=1`，会打印视频流尺寸、帧率、出片耗时
+      render: shell

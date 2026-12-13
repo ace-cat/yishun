@@ -1,0 +1,39 @@
+name: 功能建议 / 新风格
+description: 想要新的色彩风格、新的拍摄能力，或者觉得哪里可以更好
+title: '[feat] '
+labels: ['enhancement']
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 建议类型
+      options:
+        - 新增色彩风格（某款相机 / 某款胶卷）
+        - 拍摄能力（连拍、定时、网格、比例……）
+        - 交互 / UI
+        - 构建与发布
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 你想要什么
+      placeholder: 加一个「宾得绿」——想复现宾得那种暗部偏绿、高光偏黄的老镜头味道
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么值得加
+      description: 如果是色彩风格，尽量描述**参考对象的具体观感**（暗部偏什么色、高光偏什么色、饱和高低），比"好看"有用得多
+    validations:
+      required: true
+
+  - type: textarea
+    id: ref
+    attributes:
+      label: 参考图 / 参数思路
+      description: 有样片最好；也可以直接给 contrast / sat / split toning 的初步数值
