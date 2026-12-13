@@ -2,6 +2,8 @@
 
 > 一个把五套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 33 KB，手写打包、零 Gradle。**
 
+> **English** — A lightweight camera that bakes five film looks into a WebView. `index.html` is a dependency-free single file; the Android build is a 33 KB WebView shell packaged by hand with `aapt2/javac/d8/apksigner` (no Gradle, no Android Studio). Full-res stills via `ImageCapture.takePhoto()` — 13.5 MP measured. **[Download APK](https://github.com/ace-cat/yishun/releases/latest)** · [中文说明](#这是什么)
+
 [![Release](https://img.shields.io/github/v/release/ace-cat/yishun?color=e20612)](https://github.com/ace-cat/yishun/releases/latest)
 [![License](https://img.shields.io/github/license/ace-cat/yishun)](LICENSE)
 [![APK Size](https://img.shields.io/badge/APK-33%20KB-e20612)](https://github.com/ace-cat/yishun/releases/latest)
