@@ -78,6 +78,14 @@
     letter-spacing: .02em; transition: all .18s ease;
     font-family: inherit; white-space: nowrap;
   }
+  /* 347dp 这类窄屏（实测 OPPO PME110）：容器只有 315px，
+     4 个 chip 里「传奇 CCD」宽 78.3、其余各 73，
+     4+3 需要 318.3px，就差这 3.3px 挤成了 3+4。
+     横向 padding 11->9、gap 7->6 即可省出 12px，字号不动。 */
+  @media (max-width: 370px) {
+    #looks { gap: 6px; }
+    .chip { padding: 8px 9px; }
+  }
   .chip.on {
     background: #f2f2f2; color: #0a0a0a; border-color: #f2f2f2; font-weight: 600;
   }
