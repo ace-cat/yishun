@@ -1,8 +1,8 @@
 # 一瞬 · Yishun
 
-> 一个把五套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 33 KB，手写打包、零 Gradle。**
+> 一个把七套色彩风格做进 WebView 的相机。**网页版双击即用，安卓版 33 KB，手写打包、零 Gradle。**
 
-> **English** — A lightweight camera that bakes five film looks into a WebView. `index.html` is a dependency-free single file; the Android build is a 33 KB WebView shell packaged by hand with `aapt2/javac/d8/apksigner` (no Gradle, no Android Studio). Full-res stills via `ImageCapture.takePhoto()` — 13.5 MP measured. **[Download APK](https://github.com/ace-cat/yishun/releases/latest)** · [中文说明](#这是什么)
+> **English** — A lightweight camera that bakes seven film looks into a WebView. `index.html` is a dependency-free single file; the Android build is a 33 KB WebView shell packaged by hand with `aapt2/javac/d8/apksigner` (no Gradle, no Android Studio). Full-res stills via `ImageCapture.takePhoto()` — 13.5 MP measured. **[Download APK](https://github.com/ace-cat/yishun/releases/latest)** · [中文说明](#这是什么)
 
 [![Release](https://img.shields.io/github/v/release/ace-cat/yishun?color=e20612)](https://github.com/ace-cat/yishun/releases/latest)
 [![License](https://img.shields.io/github/license/ace-cat/yishun)](LICENSE)
@@ -10,9 +10,9 @@
 
 **[⬇ 下载 APK](https://github.com/ace-cat/yishun/releases/latest)** · 或直接用浏览器打开 `index.html`
 
-![五档风格对比](docs/looks.jpg)
+![风格对比](docs/looks.jpg)
 
-<sub>同一场景，从左到右：传奇 CCD · 当代经典 · 黑白胶片 · 哈苏色彩 · 蔡司德味</sub>
+<sub>同一场景，从左到右：传奇 CCD · 当代经典 · 黑白胶片 · 哈苏色彩 · 蔡司德味（图为五档实拍；富士正片 / 柯达胶片两档见下表参数）</sub>
 
 ---
 
@@ -25,7 +25,7 @@
 
 出片上限取决于设备：实测 POCO F2 Pro（IMX686）可出 **2940×4600 = 13.5 MP**。
 
-## 五套风格
+## 七套风格
 
 | 风格 | 取向 | 关键手法 |
 |---|---|---|
@@ -34,8 +34,10 @@
 | **黑白胶片** | 银盐颗粒与红滤镜权重 | 单色 + 高对比 + 颗粒 0.30 |
 | **哈苏色彩** | 通透、克制、暗部有细节 | **不推饱和**（sat 1.00）+ 抬黑保阴影 |
 | **蔡司德味** | 硬微反差、浓郁、暗部冷青 | 强 S 曲线 + 红压蓝提 + 分色调暗部 |
+| **富士正片** | 杂志灰调、天空发青、肤色褪色 | **饱和砍到 0.78**（全档最低）+ 暗部青高光暖 |
+| **柯达胶片** | 奶油高光、暖肤色、暗部不死黑 | 最低对比 0.92 + **抬黑最多 0.040** + 高光暖 |
 
-哈苏与蔡司不只是"调了下参数"——它们用了一条独立的**分色调（split toning）**通道，见下。
+后四档不只是"调了下参数"——它们用了一条独立的**分色调（split toning）**通道，见下。
 
 ## 用法
 
@@ -46,7 +48,7 @@
 深链参数：
 
 ```
-?look=ccd|classic|mono|hassel|zeiss    指定风格
+?look=ccd|classic|mono|hassel|zeiss|fuji|kodak    指定风格
 ?debug=1                              屏幕打印流尺寸与帧率
 ?autoshot=1                           进入后自动拍一张
 ```
@@ -90,7 +92,9 @@ wh = t ** 2.0           // 高光权重，更集中
 
 预计算成 3 张 256 项 `Float32Array`，运行期每像素只多 3 次索引 + 3 次乘法。实测带与不带分色调，预览帧率从 **14.6 → 14.2 fps**，掉幅可忽略。
 
-这也是为什么哈苏能"暗部通透而高光不灰"、蔡司能"暗部冷青而高光通透"——单靠全局对比和饱和度做不到。
+这也是为什么哈苏能"暗部通透而高光不灰"、蔡司能"暗部冷青而高光通透"、富士能"天空冷而人脸暖"、柯达能"暗部不死黑而高光奶油"——单靠全局对比和饱和度做不到。
+
+**一个实测教训**：富士第一版把整体白平衡压向蓝（`bGain 1.038`），结果整片连同高光一起发青，像受潮的相纸。正确做法是**整体保持中性、冷暖全交给分色调**——让 sh/hi 两个方向拉出负斜率，才有了"暗部青、高光暖"的分离感。灰阶探针的 B−R 从全程 +3~+10 变成 +7 → −7，这才对。
 
 ### 出片用全分辨率静态拍照，不是视频帧
 

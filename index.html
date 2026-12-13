@@ -64,17 +64,18 @@
     flex: 0 0 auto; padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
     background: #070707; border-top: 1px solid rgba(255,255,255,.07);
   }
-  /* 5 档风格：3 + 2 自动换行并整行居中 */
+  /* 7 档风格：393/360 宽均排 4+3，更窄自动 3+3+1。
+     容器吃到满宽（不再限 92%）—— 限宽会把 360 屏挤成 3+3+1 的孤儿行。 */
   #looks {
-    display: flex; gap: 8px; justify-content: center;
-    margin: 0 auto 14px; max-width: 84%;   /* 限宽逼出 3+2 两行居中，胜过 4+1 */
+    display: flex; gap: 7px; justify-content: center;
+    margin: 0 auto 14px; max-width: 100%;
     flex-wrap: wrap;
   }
   .chip {
     appearance: none; border: 1px solid rgba(255,255,255,.22);
     background: transparent; color: #bbb; cursor: pointer;
-    padding: 8px 13px; border-radius: 999px; font-size: 12px;
-    letter-spacing: .04em; transition: all .18s ease;
+    padding: 8px 11px; border-radius: 999px; font-size: 12px;
+    letter-spacing: .02em; transition: all .18s ease;
     font-family: inherit; white-space: nowrap;
   }
   .chip.on {
@@ -194,10 +195,38 @@
       sat: 1.22, grain: 0.05, vignette: 0.26, mono: false,
       // 德味的核心：暗部冷青、高光通透微暖
       split: { sh: [-0.066, -0.010, 0.084], hi: [0.014, 0.002, -0.010] }
+    },
+
+    /* 富士 Classic Chrome：灵魂是「闷」——
+       饱和度直接砍到 0.78（所有档里最低），画面立刻退成杂志灰调；
+       整体白平衡几乎不动（远比初版克制），冷暖全部交给分色调：
+       暗部到中间调偏青蓝(sh b 0.10)，高光转暖(hi r +0.028)，
+       于是同一张图里天空发青、人脸却暖 —— 这才是正片胶卷的分离感。
+       绿的叶子会变墨绿而不是翠绿，红会往砖红走。 */
+    fuji: {
+      label: '富士正片',
+      sub: 'Classic Chrome · 灰调',
+      contrast: 1.08, sCurve: 0.30, lift: 0.016,
+      rGain: 0.996, gGain: 1.002, bGain: 1.006,
+      sat: 0.78, grain: 0.06, vignette: 0.18, mono: false,
+      split: { sh: [-0.030, 0.006, 0.100], hi: [0.028, 0.008, -0.020] }
+    },
+
+    /* 柯达 Portra 400：人像卷，卖点是「宽容」——
+       对比压到最低(0.92)、抬黑最多(lift 0.040)，暗部不出死黑；
+       高光靠奶油暖(split hi 的 r +0.032 / b -0.026)托住肤色，
+       所以逆光人脸不发青，这是它和富士最直观的区别。 */
+    kodak: {
+      label: '柯达胶片',
+      sub: 'Portra 400 · 奶油肤色',
+      contrast: 0.92, sCurve: 0.18, lift: 0.040,
+      rGain: 1.030, gGain: 1.004, bGain: 0.960,
+      sat: 1.00, grain: 0.12, vignette: 0.24, mono: false,
+      split: { sh: [-0.006, 0.000, 0.020], hi: [0.032, 0.008, -0.026] }
     }
   };
 
-  var ORDER = ['ccd', 'classic', 'mono', 'hassel', 'zeiss'];
+  var ORDER = ['ccd', 'classic', 'mono', 'hassel', 'zeiss', 'fuji', 'kodak'];
 
   /* ---------------- 状态 ---------------- */
   var current = 'ccd';
